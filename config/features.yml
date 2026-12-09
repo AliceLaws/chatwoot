@@ -333,3 +333,7 @@
   display_name: Sort conversations by last message
   enabled: true
   column: feature_flags_ext_1
+- name: assigned_conversation_access
+  display_name: Limit agents to assigned conversations
+  enabled: false
+  column: feature_flags_ext_1

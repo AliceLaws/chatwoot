@@ -4,6 +4,7 @@ class Notification::PushNotificationService
   pattr_initialize [:notification!]
 
   def perform
+    return unless notification.recipient_can_receive_conversation?
     return unless user_subscribed_to_notification?
 
     notification_subscriptions.each do |subscription|

@@ -10,13 +10,42 @@ class ActionCableBroadcastJob < ApplicationJob
     CONVERSATION_STATUS_CHANGED
   ].freeze
 
-  # widget_members are contact sessions. They get widget_data, or the widget payload of a refreshed conversation.
-  def perform(members, event_name, data, widget_members: [], widget_data: nil)
+  def self.enqueue(members, event_name, data, delivery: {})
+    widget_members = delivery[:widget_members].to_a.uniq
+    client_tokens = delivery[:client_tokens].to_a
+    return if members.blank? && widget_members.blank? && client_tokens.blank?
+
+    if delivery[:conversation_id]
+      assignment_scope = { conversation_id: delivery[:conversation_id], client_tokens: client_tokens }
+    else
+      members += client_tokens
+    end
+    options = widget_options(delivery, widget_members, data)
+    options[:assignment_scope] = assignment_scope if assignment_scope
+    perform_later(members.uniq, event_name, data, **options)
+  end
+
+  def self.widget_options(delivery, widget_members, data)
+    return {} if widget_members.blank?
+
+    { widget_members: widget_members, widget_data: delivery[:widget_data].merge(data.slice(:account_id, :performer)) }
+  end
+  private_class_method :widget_options
+
+  # Widget sessions get their own payload, or the widget payload of a refreshed conversation.
+  def perform(members, event_name, data, **delivery)
+    assignment_scope, widget_members, widget_data = delivery.values_at(:assignment_scope, :widget_members, :widget_data)
+    if assignment_scope
+      conversation = Conversation.find_by(account_id: data[:account_id], id: assignment_scope.fetch(:conversation_id))
+      return if conversation.blank?
+
+      members = (members & Conversations::AssignedAccess.recipient_tokens(conversation)) | assignment_scope.fetch(:client_tokens)
+    end
     return if members.blank? && widget_members.blank?
 
-    conversation = latest_conversation(event_name, data)
+    conversation = latest_conversation(event_name, data, conversation)
     broadcast_to_members(members, event_name, conversation ? refreshed_data(conversation, event_name, data) : data)
-    broadcast_to_members(widget_members, event_name, conversation ? refreshed_widget_data(conversation, data) : widget_data)
+    broadcast_to_members(widget_members.to_a, event_name, conversation ? refreshed_widget_data(conversation, data) : widget_data)
   end
 
   private
@@ -24,10 +53,10 @@ class ActionCableBroadcastJob < ApplicationJob
   # Ensures that only the latest available data is sent to prevent UI issues
   # caused by out-of-order events during high-traffic periods. This prevents
   # the conversation job from processing outdated data.
-  def latest_conversation(event_name, data)
+  def latest_conversation(event_name, data, conversation)
     return unless CONVERSATION_UPDATE_EVENTS.include?(event_name)
 
-    Account.find(data[:account_id]).conversations.find_by!(display_id: data[:id])
+    conversation || Account.find(data[:account_id]).conversations.find_by!(display_id: data[:id])
   end
 
   def refreshed_data(conversation, event_name, data)

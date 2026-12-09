@@ -131,6 +131,13 @@ class Notification < ApplicationRecord
     primary_actor
   end
 
+  def recipient_can_receive_conversation?
+    return true unless Conversations::AssignedAccess.enabled?(account)
+    return true unless primary_actor_type == 'Conversation'
+
+    Conversations::AssignedAccess.allowed?(conversation, user)
+  end
+
   private
 
   def message_body(actor)

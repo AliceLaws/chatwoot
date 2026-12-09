@@ -126,11 +126,11 @@ class SearchService
   end
 
   def permission_filter_required?
-    !should_skip_inbox_filtering?
+    restricted_conversation_access? || !should_skip_inbox_filtering?
   end
 
   def restricted_conversation_access?
-    false
+    Conversations::AssignedAccess.enabled?(current_account) && account_user&.agent?
   end
 
   def apply_message_filters(query)

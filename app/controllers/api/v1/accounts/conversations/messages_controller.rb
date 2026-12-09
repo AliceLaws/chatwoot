@@ -1,5 +1,6 @@
 class Api::V1::Accounts::Conversations::MessagesController < Api::V1::Accounts::Conversations::BaseController
   before_action :ensure_api_inbox, only: :update
+  around_action :authorize_assigned_reply, only: :create, if: :assigned_reply_restricted?
 
   def index
     @messages = message_finder.perform
@@ -56,6 +57,17 @@ class Api::V1::Accounts::Conversations::MessagesController < Api::V1::Accounts::
   end
 
   private
+
+  def assigned_reply_restricted?
+    Conversations::AssignedAccess.enabled?(Current.account) && Current.account_user&.agent?
+  end
+
+  def authorize_assigned_reply
+    @conversation.with_lock do
+      authorize @conversation, :show?
+      yield
+    end
+  end
 
   def translation_provider
     'google_translate'

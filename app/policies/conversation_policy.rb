@@ -14,6 +14,8 @@ class ConversationPolicy < ApplicationPolicy
   private
 
   def agent_can_view_conversation?
+    return account_user&.agent? && assigned_to_user? && inbox_access? if Conversations::AssignedAccess.enabled?(account)
+
     inbox_access? || team_access?
   end
 

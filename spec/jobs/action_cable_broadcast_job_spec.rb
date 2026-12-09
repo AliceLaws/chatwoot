@@ -46,4 +46,24 @@ RSpec.describe ActionCableBroadcastJob do
       { event: Events::Types::CONVERSATION_STATUS_CHANGED, data: conversation.reload.widget_push_event_data.merge(account_id: account.id) }
     )
   end
+
+  it 'drops a queued agent payload after reassignment while preserving customer and administrator delivery' do
+    old_owner = create(:user, account: account)
+    new_owner = create(:user, account: account)
+    admin = create(:user, account: account, role: :administrator)
+    create(:inbox_member, inbox: conversation.inbox, user: old_owner)
+    create(:inbox_member, inbox: conversation.inbox, user: new_owner)
+    conversation.update!(assignee: old_owner)
+    queued_recipients = [old_owner.pubsub_token, admin.pubsub_token]
+    conversation.update!(assignee: new_owner)
+
+    event = Events::Types::MESSAGE_CREATED
+    data = { id: 1, content: 'New message', account_id: account.id }
+    scope = { conversation_id: conversation.id, client_tokens: ['client-token'] }
+    described_class.perform_now(queued_recipients, event, data, assignment_scope: scope)
+
+    expect(ActionCable.server).not_to have_received(:broadcast).with(old_owner.pubsub_token, anything)
+    expect(ActionCable.server).to have_received(:broadcast).with(admin.pubsub_token, { event: event, data: data })
+    expect(ActionCable.server).to have_received(:broadcast).with('client-token', { event: event, data: data })
+  end
 end

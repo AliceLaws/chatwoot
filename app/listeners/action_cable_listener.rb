@@ -2,15 +2,11 @@ class ActionCableListener < BaseListener
   include Events::Types
 
   def notification_created(event)
-    notification, account, unread_count, count = extract_notification_and_account(event)
-    tokens = [event.data[:notification].user.pubsub_token]
-    broadcast(account, tokens, NOTIFICATION_CREATED, { notification: notification.push_event_data, unread_count: unread_count, count: count })
+    broadcast_notification_event(event, NOTIFICATION_CREATED)
   end
 
   def notification_updated(event)
-    notification, account, unread_count, count = extract_notification_and_account(event)
-    tokens = [event.data[:notification].user.pubsub_token]
-    broadcast(account, tokens, NOTIFICATION_UPDATED, { notification: notification.push_event_data, unread_count: unread_count, count: count })
+    broadcast_notification_event(event, NOTIFICATION_UPDATED)
   end
 
   def notification_deleted(event)
@@ -21,8 +17,7 @@ class ActionCableListener < BaseListener
     return if user.blank? || account.blank?
 
     notification_finder = NotificationFinder.new(user, account)
-    tokens = [user.pubsub_token]
-    broadcast(account, tokens, NOTIFICATION_DELETED, {
+    broadcast(account, [user.pubsub_token], NOTIFICATION_DELETED, {
                 notification: { id: notification_data[:id] },
                 unread_count: notification_finder.unread_count,
                 count: notification_finder.count
@@ -49,7 +44,8 @@ class ActionCableListener < BaseListener
   def first_reply_created(event)
     message, account = extract_message_and_account(event)
 
-    broadcast(account, inbox_user_tokens(message.conversation), FIRST_REPLY_CREATED, message.push_event_data)
+    broadcast(account, inbox_user_tokens(message.conversation), FIRST_REPLY_CREATED, message.push_event_data,
+              delivery: { conversation_id: message.conversation_id })
   end
 
   def conversation_created(event)
@@ -127,16 +123,27 @@ class ActionCableListener < BaseListener
   def conversation_mentioned(event)
     conversation, account = extract_conversation_and_account(event)
     user = event.data[:user]
+    return if Conversations::AssignedAccess.enabled?(account) && !Conversations::AssignedAccess.allowed?(conversation, user)
 
-    broadcast(account, [user.pubsub_token], CONVERSATION_MENTIONED, conversation.push_event_data)
+    broadcast(account, [user.pubsub_token], CONVERSATION_MENTIONED, conversation.push_event_data, delivery: { conversation_id: conversation.id })
   end
 
   private
 
+  def broadcast_notification_event(event, event_name)
+    return unless event.data[:notification].recipient_can_receive_conversation?
+
+    notification, account, unread_count, count = extract_notification_and_account(event)
+    conversation_id = notification.primary_actor_id if notification.primary_actor_type == 'Conversation'
+    payload = { notification: notification.push_event_data, unread_count: unread_count, count: count }
+    broadcast(account, [notification.user.pubsub_token], event_name, payload, delivery: { conversation_id: conversation_id })
+  end
+
   def broadcast_to_inbox_members(event, event_name, **metadata)
     conversation, account = extract_conversation_and_account(event)
 
-    broadcast(account, inbox_user_tokens(conversation), event_name, conversation.push_event_data.merge(metadata))
+    broadcast(account, inbox_user_tokens(conversation), event_name, conversation.push_event_data.merge(metadata),
+              delivery: { conversation_id: conversation.id })
   end
 
   # Model callbacks identify automatic assignment (auto-assignment or automation
@@ -156,8 +163,9 @@ class ActionCableListener < BaseListener
     widget_inboxes, client_inboxes = message_contact_inboxes(conversation, message).partition { |contact_inbox| contact_inbox.inbox.web_widget? }
     data = message.push_event_data.merge(extra)
 
-    broadcast(conversation.account, inbox_user_tokens(conversation) + contact_tokens(client_inboxes), event_name, data,
-              contact: { tokens: contact_tokens(widget_inboxes), data: message.widget_push_event_data(data) })
+    broadcast(conversation.account, inbox_user_tokens(conversation), event_name, data,
+              delivery: { conversation_id: conversation.id, widget_members: contact_tokens(widget_inboxes),
+                          widget_data: message.widget_push_event_data(data), client_tokens: contact_tokens(client_inboxes) })
   end
 
   def broadcast_conversation_event(conversation, event_name)
@@ -166,7 +174,8 @@ class ActionCableListener < BaseListener
     contact_inboxes = contact_inboxes.reject { |contact_inbox| contact_inbox.inbox.web_widget? } if event_name == CONVERSATION_UPDATED
 
     broadcast(conversation.account, inbox_user_tokens(conversation), event_name, conversation.push_event_data,
-              contact: { tokens: contact_tokens(contact_inboxes), data: conversation.widget_push_event_data })
+              delivery: { conversation_id: conversation.id, widget_members: contact_tokens(contact_inboxes),
+                          widget_data: conversation.widget_push_event_data })
   end
 
   def broadcast_typing_event(event, event_name)
@@ -175,8 +184,8 @@ class ActionCableListener < BaseListener
     data = { conversation: conversation.push_event_data, user: user.push_event_data, is_private: event.data[:is_private] || false }
 
     broadcast(conversation.account, typing_user_tokens(conversation, user), event_name, data,
-              contact: { tokens: contact_tokens(typing_contact_inboxes(conversation, user)),
-                         data: data.merge(conversation: conversation.widget_push_event_data) })
+              delivery: { conversation_id: conversation.id, widget_members: contact_tokens(typing_contact_inboxes(conversation, user)),
+                          widget_data: data.merge(conversation: conversation.widget_push_event_data) })
   end
 
   def contact_tokens(contact_inboxes)
@@ -184,6 +193,8 @@ class ActionCableListener < BaseListener
   end
 
   def inbox_user_tokens(conversation)
+    return Conversations::AssignedAccess.recipient_tokens(conversation) if Conversations::AssignedAccess.enabled?(conversation.account)
+
     user_tokens(conversation.account, conversation.inbox.members)
   end
 
@@ -216,14 +227,9 @@ class ActionCableListener < BaseListener
     contact_inbox.contact.contact_inboxes.where(hmac_verified: true).where.associated(:inbox).includes(:inbox).to_a
   end
 
-  # contact: { tokens:, data: } sends contact sessions their payload in the same job
-  def broadcast(account, tokens, event_name, data, contact: {})
-    contact_members = contact[:tokens].to_a
-    return if tokens.blank? && contact_members.blank?
-
-    contact_options = {}
-    contact_options = { widget_members: contact_members.uniq, widget_data: broadcast_payload(account, contact[:data]) } if contact_members.present?
-    ::ActionCableBroadcastJob.perform_later(tokens.uniq, event_name, broadcast_payload(account, data), **contact_options)
+  def broadcast(account, tokens, event_name, data, delivery: {})
+    delivery = delivery.except(:conversation_id) unless Conversations::AssignedAccess.enabled?(account)
+    ::ActionCableBroadcastJob.enqueue(tokens, event_name, broadcast_payload(account, data), delivery: delivery)
   end
 
   def broadcast_payload(account, data)

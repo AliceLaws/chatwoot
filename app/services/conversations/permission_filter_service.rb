@@ -17,9 +17,10 @@ class Conversations::PermissionFilterService
   private
 
   def accessible_conversations
-    return hinted_accessible_conversations if @plan_hint_selective_filter
+    return hinted_accessible_conversations if @plan_hint_selective_filter && !Conversations::AssignedAccess.enabled?(account)
 
-    conversations.where(inbox: user.inboxes.where(account_id: account.id))
+    scope = conversations.where(inbox: user.inboxes.where(account_id: account.id))
+    Conversations::AssignedAccess.enabled?(account) ? scope.assigned_to(user) : scope
   end
 
   # Same rows as accessible_conversations. `inbox_id + 0` keeps the planner from
