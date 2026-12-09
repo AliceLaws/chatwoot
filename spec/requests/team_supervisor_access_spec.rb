@@ -47,7 +47,7 @@ RSpec.describe 'Team supervisor access', type: :request do
     expect(response).to have_http_status(:ok)
     post "#{conversation_api}/messages", headers: supervisor_headers, params: { content: 'Before takeover', message_type: 'outgoing' }, as: :json
     expect(response).to have_http_status(:unauthorized)
-    post "#{conversation_api}/assignments", headers: supervisor_headers, params: { assignee_id: admin.id }, as: :json
+    post "#{conversation_api}/assignments", headers: supervisor_headers, params: { team_id: team.id }, as: :json
     expect(response).to have_http_status(:unauthorized)
 
     post "#{conversation_api}/assignments", headers: supervisor_headers, params: { assignee_id: supervisor.id }, as: :json
@@ -56,6 +56,24 @@ RSpec.describe 'Team supervisor access', type: :request do
     post "#{conversation_api}/messages", headers: supervisor_headers, params: { content: 'After takeover', message_type: 'outgoing' }, as: :json
     expect(response).to have_http_status(:ok)
     get "#{conversation_api}/messages", headers: agent_headers
+    expect(response).to have_http_status(:ok)
+  end
+
+  it 'allows the supervisor to manage teammates and viewers without taking ownership' do
+    successor = create(:user, account: account)
+    create(:inbox_member, inbox: inbox, user: successor)
+    create(:team_member, team: team, user: successor)
+
+    put "#{conversation_api}/participants", headers: supervisor_headers, params: { user_ids: [successor.id] }, as: :json
+    expect(response).to have_http_status(:ok)
+    expect(conversation.conversation_participants.with_read_access.pluck(:user_id)).to contain_exactly(successor.id)
+
+    post "#{conversation_api}/assignments", headers: supervisor_headers, params: { assignee_id: successor.id }, as: :json
+    expect(response).to have_http_status(:ok)
+    expect(conversation.reload.assignee).to eq(successor)
+    expect(conversation.conversation_participants.with_read_access.pluck(:user_id)).to include(agent.id)
+
+    post "#{conversation_api}/messages", headers: supervisor_headers, params: { content: 'Supervisor reply', message_type: 'outgoing' }, as: :json
     expect(response).to have_http_status(:unauthorized)
   end
 

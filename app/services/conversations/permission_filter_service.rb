@@ -18,22 +18,27 @@ class Conversations::PermissionFilterService
     return perform unless Conversations::AssignedAccess.enabled?(account)
     return conversations if user_role == 'administrator'
 
-    accessible_conversations(include_supervised: false)
+    accessible_conversations(include_read_only: false)
   end
 
   private
 
-  def accessible_conversations(include_supervised: true)
+  def accessible_conversations(include_read_only: true)
     return hinted_accessible_conversations if @plan_hint_selective_filter && !Conversations::AssignedAccess.enabled?(account)
 
     scope = conversations.where(inbox: user.inboxes.where(account_id: account.id))
     return scope unless Conversations::AssignedAccess.enabled?(account)
     return scope.none unless user_role == 'agent'
 
-    assigned = scope.assigned_to(user)
-    return assigned unless include_supervised
+    return scope.assigned_to(user) unless include_read_only
 
-    assigned.or(scope.where(team_id: Conversations::AssignedAccess.supervised_team_ids(account, user)))
+    readable_conversations(scope)
+  end
+
+  def readable_conversations(scope)
+    participants = ConversationParticipant.with_read_access.where(account_id: account.id, user_id: user.id).select(:conversation_id)
+    supervised_team_ids = Conversations::AssignedAccess.supervised_team_ids(account, user)
+    scope.assigned_to(user).or(scope.where(team_id: supervised_team_ids)).or(scope.where(id: participants))
   end
 
   # Same rows as accessible_conversations. `inbox_id + 0` keeps the planner from

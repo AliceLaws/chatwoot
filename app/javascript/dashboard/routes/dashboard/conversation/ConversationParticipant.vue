@@ -3,6 +3,7 @@ import Spinner from 'shared/components/Spinner.vue';
 import { useAlert } from 'dashboard/composables';
 import { mapGetters } from 'vuex';
 import { useAgentsList } from 'dashboard/composables/useAgentsList';
+import { useConversationAccess } from 'dashboard/composables/useConversationAccess';
 
 import ThumbnailGroup from 'dashboard/components/widgets/ThumbnailGroup.vue';
 import MultiselectDropdownItems from 'shared/components/ui/MultiselectDropdownItems.vue';
@@ -23,8 +24,10 @@ export default {
   },
   setup() {
     const { agentsList } = useAgentsList(false);
+    const { canManageAssignment } = useConversationAccess();
     return {
       agentsList,
+      canManageAssignment,
     };
   },
   data() {
@@ -37,7 +40,11 @@ export default {
     ...mapGetters({
       watchersUiFlas: 'conversationWatchers/getUIFlags',
       currentUser: 'getCurrentUser',
+      currentConversation: 'getSelectedChat',
     }),
+    currentAssigneeId() {
+      return this.currentConversation?.meta?.assignee?.id;
+    },
     watchersFromStore() {
       return this.$store.getters['conversationWatchers/getByConversationId'](
         this.conversationId
@@ -91,6 +98,9 @@ export default {
   },
   watch: {
     conversationId() {
+      this.fetchParticipants();
+    },
+    currentAssigneeId() {
       this.fetchParticipants();
     },
     watchersFromStore(participants = []) {
@@ -168,6 +178,7 @@ export default {
           </p>
         </div>
         <NextButton
+          v-if="canManageAssignment"
           v-tooltip.left="$t('CONVERSATION_PARTICIPANTS.ADD_PARTICIPANTS')"
           slate
           ghost
@@ -189,7 +200,7 @@ export default {
         {{ $t('CONVERSATION_PARTICIPANTS.YOU_ARE_WATCHING') }}
       </p>
       <NextButton
-        v-else
+        v-else-if="canManageAssignment"
         link
         xs
         icon="i-lucide-arrow-right"
@@ -199,6 +210,7 @@ export default {
       />
     </div>
     <div
+      v-if="canManageAssignment"
       v-on-clickaway="
         () => {
           onCloseDropdown();

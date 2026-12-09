@@ -35,7 +35,7 @@ RSpec.describe 'Assigned conversation access', type: :request do
     expect(response.parsed_body.dig('payload', 'messages').pluck('id')).to contain_exactly(own_message.id)
   end
 
-  it 'revokes detail, reply, and notification access when an administrator reassigns the conversation' do
+  it 'retains read access while transferring reply and notification access on reassignment' do
     notification = create(:notification, account: account, user: agent, primary_actor: conversation)
 
     get "#{conversation_path}/messages", headers: agent_headers
@@ -46,7 +46,7 @@ RSpec.describe 'Assigned conversation access', type: :request do
     expect(notification.reload).not_to be_recipient_can_receive_conversation
 
     get "#{conversation_path}/messages", headers: agent_headers
-    expect(response).to have_http_status(:unauthorized)
+    expect(response).to have_http_status(:ok)
     post "#{conversation_path}/messages", headers: agent_headers, params: { content: 'Old owner reply', message_type: 'outgoing' }, as: :json
     expect(response).to have_http_status(:unauthorized)
 
@@ -55,7 +55,28 @@ RSpec.describe 'Assigned conversation access', type: :request do
     expect(conversation.messages.outgoing.pluck(:content)).to contain_exactly('New owner reply')
   end
 
-  it 'keeps administrator access while ignoring team and participant membership for agents' do
+  it 'retains read access when routing changes the team before assigning the new agent' do
+    original_team = create(:team, account: account, allow_auto_assign: false)
+    destination_team = create(:team, account: account, allow_auto_assign: false)
+    create(:team_member, team: original_team, user: agent)
+    create(:team_member, team: destination_team, user: other_agent)
+    conversation.update!(team: original_team)
+
+    post "#{conversation_path}/assignments", headers: admin_headers, params: { team_id: destination_team.id }, as: :json
+    expect(response).to have_http_status(:ok)
+    expect(conversation.reload.assignee_id).to be_nil
+
+    post "#{conversation_path}/assignments", headers: admin_headers, params: { assignee_id: other_agent.id }, as: :json
+    expect(response).to have_http_status(:ok)
+    expect(conversation.reload.assignee_id).to eq(other_agent.id)
+
+    get "#{conversation_path}/messages", headers: agent_headers
+    expect(response).to have_http_status(:ok)
+    post "#{conversation_path}/messages", headers: agent_headers, params: { content: 'Old owner reply', message_type: 'outgoing' }, as: :json
+    expect(response).to have_http_status(:unauthorized)
+  end
+
+  it 'keeps administrator access while ignoring ordinary team membership and implicit participation' do
     team = create(:team, account: account)
     create(:team_member, team: team, user: agent)
     create(:team_member, team: team, user: other_agent)
@@ -66,6 +87,24 @@ RSpec.describe 'Assigned conversation access', type: :request do
     expect(response).to have_http_status(:unauthorized)
     get conversation_path, headers: admin_headers
     expect(response).to have_http_status(:ok)
+  end
+
+  it 'allows the assignee to grant and revoke read-only participant access' do
+    conversation.conversation_participants.create!(user: other_agent)
+
+    put "#{conversation_path}/participants", headers: agent_headers, params: { user_ids: [other_agent.id] }, as: :json
+    expect(response).to have_http_status(:ok)
+    get "#{api_path}/conversations", headers: other_headers
+    expect(response.parsed_body.dig('data', 'payload').pluck('id')).to contain_exactly(conversation.display_id)
+    post "#{conversation_path}/messages", headers: other_headers, params: { content: 'Viewer reply', message_type: 'outgoing' }, as: :json
+    expect(response).to have_http_status(:unauthorized)
+    put "#{conversation_path}/participants", headers: other_headers, params: { user_ids: [] }, as: :json
+    expect(response).to have_http_status(:unauthorized)
+
+    put "#{conversation_path}/participants", headers: agent_headers, params: { user_ids: [] }, as: :json
+    expect(response).to have_http_status(:ok)
+    get "#{conversation_path}/messages", headers: other_headers
+    expect(response).to have_http_status(:unauthorized)
   end
 
   it 'retains existing shared inbox access when the workspace setting is disabled' do

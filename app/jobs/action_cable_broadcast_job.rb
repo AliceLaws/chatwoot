@@ -40,7 +40,7 @@ class ActionCableBroadcastJob < ApplicationJob
       conversation = Conversation.find_by(account_id: data[:account_id], id: assignment_scope.fetch(:conversation_id))
       return if conversation.blank?
 
-      members &= Conversations::AssignedAccess.recipient_tokens(conversation, include_supervisors: ASSIGNEE_NOTIFICATION_EVENTS.exclude?(event_name))
+      members &= Conversations::AssignedAccess.recipient_tokens(conversation, include_read_only: ASSIGNEE_NOTIFICATION_EVENTS.exclude?(event_name))
       members |= assignment_scope.fetch(:client_tokens)
     end
     return if members.blank? && widget_members.blank?

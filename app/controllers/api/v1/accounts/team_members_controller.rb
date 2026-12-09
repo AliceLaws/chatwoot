@@ -20,6 +20,7 @@ class Api::V1::Accounts::TeamMembersController < Api::V1::Accounts::BaseControll
       @team.remove_members(members_to_be_removed_ids)
       update_supervisors if params.key?(:supervisor_ids)
     end
+    @team.update_account_cache if params.key?(:supervisor_ids)
     @team_members = @team.members
     render action: 'create'
   end

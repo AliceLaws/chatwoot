@@ -20,10 +20,16 @@ class Api::V1::Accounts::Conversations::AssignmentsController < Api::V1::Account
   def authorize_assignment
     return if policy(@conversation).update?
 
-    self_assignment = params[:assignee_id].to_s == Current.user.id.to_s && !agent_bot_assignment? && !params.key?(:team_id)
-    raise Pundit::NotAuthorizedError unless self_assignment
+    raise Pundit::NotAuthorizedError unless human_assignment?
 
-    authorize @conversation, :take_over?
+    authorize @conversation, :manage_assignment?
+    return if params[:assignee_id].blank? || @conversation.inbox.assignable_agents.any? { |user| user.id.to_s == params[:assignee_id].to_s }
+
+    raise Pundit::NotAuthorizedError
+  end
+
+  def human_assignment?
+    params.key?(:assignee_id) && !agent_bot_assignment? && !params.key?(:team_id)
   end
 
   def assign

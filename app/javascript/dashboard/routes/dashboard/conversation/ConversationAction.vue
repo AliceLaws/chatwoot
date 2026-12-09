@@ -5,6 +5,7 @@ import { useTimeoutFn } from '@vueuse/core';
 import { useAlert, useTrack } from 'dashboard/composables';
 import { useMapGetter, useStore } from 'dashboard/composables/store';
 import { useAgentsList } from 'dashboard/composables/useAgentsList';
+import { useConversationAccess } from 'dashboard/composables/useConversationAccess';
 import { useConversationLabels } from 'dashboard/composables/useConversationLabels';
 import { useConversationSuggestions } from 'dashboard/composables/useConversationSuggestions';
 import { CONVERSATION_PRIORITY } from 'shared/constants/messages';
@@ -35,6 +36,7 @@ const { t } = useI18n();
 const currentChat = useMapGetter('getSelectedChat');
 const currentUser = useMapGetter('getCurrentUser');
 const teams = useMapGetter('teams/getTeams');
+const { canReplyToConversation, canManageAssignment } = useConversationAccess();
 
 const { agentsList } = useAgentsList(true, { includeAIAssignees: true });
 const { accountLabels, savedLabels, onUpdateLabels } = useConversationLabels();
@@ -165,6 +167,7 @@ const assignedPriority = computed({
 });
 
 const showSelfAssign = computed(() => {
+  if (!canManageAssignment.value) return false;
   if (!assignedAgent.value) return true;
   return (
     assignedAgent.value.id !== currentUser.value.id ||
@@ -318,6 +321,7 @@ const rejectSuggestedLabel = ({ title }) => {
         </template>
       </ContactDetailsItem>
       <MultiselectDropdown
+        v-if="canManageAssignment"
         :options="agentsList"
         :selected-item="assignedAgent"
         :multiselector-title="$t('AGENT_MGMT.MULTI_SELECTOR.TITLE.AGENT')"
@@ -330,6 +334,9 @@ const rejectSuggestedLabel = ({ title }) => {
         "
         @select="onClickAssignAgent"
       />
+      <p v-else class="mb-0 text-sm text-n-slate-11">
+        {{ assignedAgent?.name || $t('TEAMS_SETTINGS.LIST.NONE') }}
+      </p>
     </div>
     <div>
       <ContactDetailsItem
@@ -337,6 +344,7 @@ const rejectSuggestedLabel = ({ title }) => {
         :title="$t('CONVERSATION_SIDEBAR.TEAM_LABEL')"
       />
       <MultiselectDropdown
+        v-if="canReplyToConversation"
         :options="teamsList"
         :selected-item="assignedTeam"
         show-emoji-icon
@@ -350,6 +358,9 @@ const rejectSuggestedLabel = ({ title }) => {
         "
         @select="onClickAssignTeam"
       />
+      <p v-else class="mb-0 text-sm text-n-slate-11">
+        {{ assignedTeam?.name || $t('TEAMS_SETTINGS.LIST.NONE') }}
+      </p>
     </div>
     <div>
       <ContactDetailsItem compact :title="$t('CONVERSATION.PRIORITY.TITLE')">

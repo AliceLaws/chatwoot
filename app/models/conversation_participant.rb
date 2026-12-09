@@ -3,6 +3,7 @@
 # Table name: conversation_participants
 #
 #  id              :bigint           not null, primary key
+#  read_access     :boolean          default(FALSE), not null
 #  created_at      :datetime         not null
 #  updated_at      :datetime         not null
 #  account_id      :bigint           not null
@@ -27,8 +28,10 @@ class ConversationParticipant < ApplicationRecord
   belongs_to :conversation
   belongs_to :user
 
+  scope :with_read_access, -> { where(read_access: true) }
+
   before_validation :ensure_account_id
-  after_commit :invalidate_filtered_unread_count_visibility, on: [:create, :destroy]
+  after_commit :invalidate_filtered_unread_count_visibility, if: -> { destroyed? || previously_new_record? || saved_change_to_read_access? }
 
   private
 

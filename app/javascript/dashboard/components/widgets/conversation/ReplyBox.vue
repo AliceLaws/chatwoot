@@ -16,6 +16,7 @@ import ArticleSearchPopover from 'dashboard/routes/dashboard/helpcenter/componen
 import CopilotEditorSection from './CopilotEditorSection.vue';
 import MessageSignatureMissingAlert from './MessageSignatureMissingAlert.vue';
 import ReplyBoxBanner from './ReplyBoxBanner.vue';
+import { useConversationAccess } from 'dashboard/composables/useConversationAccess';
 import QuotedEmailPreview from './QuotedEmailPreview.vue';
 import { REPLY_EDITOR_MODES } from 'dashboard/components/widgets/WootWriter/constants';
 import WootMessageEditor from 'dashboard/components/widgets/WootWriter/Editor.vue';
@@ -89,6 +90,8 @@ export default {
   mixins: [inboxMixin, fileUploadMixin],
   emits: ['toggleEditorSize'],
   setup() {
+    const { canReplyToConversation, canManageAssignment } =
+      useConversationAccess();
     const {
       uiSettings,
       isEditorHotKeyEnabled,
@@ -154,6 +157,8 @@ export default {
     });
 
     return {
+      canReplyToConversation,
+      canManageAssignment,
       uiSettings,
       isEditorHotKeyEnabled,
       fetchSignatureFlagFromUISettings,
@@ -203,24 +208,12 @@ export default {
       currentChat: 'getSelectedChat',
       messageSignature: 'getMessageSignature',
       currentUser: 'getCurrentUser',
-      currentRole: 'getCurrentRole',
       lastEmail: 'getLastEmailInSelectedChat',
       globalConfig: 'globalConfig/get',
       isMetaMessageSendingDisabled: 'globalConfig/isMetaMessageSendingDisabled',
       accountId: 'getCurrentAccountId',
       isFeatureEnabledonAccount: 'accounts/isFeatureEnabledonAccount',
     }),
-    requiresAssignment() {
-      return (
-        this.currentRole === 'agent' &&
-        this.isFeatureEnabledonAccount(
-          this.accountId,
-          FEATURE_FLAGS.ASSIGNED_CONVERSATION_ACCESS
-        ) &&
-        (this.currentChat?.meta?.assignee?.id !== this.currentUser.id ||
-          isAIAssigneeType(this.currentChat?.meta?.assignee_type))
-      );
-    },
     isMacrosEnabled() {
       return this.isFeatureEnabledonAccount(
         this.accountId,
@@ -990,6 +983,8 @@ export default {
           });
     },
     async onSendReply() {
+      if (!this.canReplyToConversation) return;
+
       const undefinedVariables = getUndefinedVariablesInMessage({
         message: this.message,
         variables: this.messageVariables,
@@ -1408,9 +1403,10 @@ export default {
   <ReplyBoxBanner
     :message="message"
     :is-on-private-note="isOnPrivateNote"
-    :requires-assignment="requiresAssignment"
+    :requires-assignment="!canReplyToConversation"
+    :can-take-ownership="canManageAssignment"
   />
-  <div v-if="!requiresAssignment" class="reply-box" :class="replyBoxClass">
+  <div v-if="canReplyToConversation" class="reply-box" :class="replyBoxClass">
     <ReplyTopPanel
       :mode="replyType"
       :conversation-id="conversationId"

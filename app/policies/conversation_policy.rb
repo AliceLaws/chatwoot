@@ -21,12 +21,20 @@ class ConversationPolicy < ApplicationPolicy
     Conversations::AssignedAccess.enabled?(account) && account_user&.agent? && inbox_access? && supervises_team?
   end
 
+  def manage_assignment?
+    update? || take_over?
+  end
+
   private
 
   def agent_can_view_conversation?
-    return account_user&.agent? && inbox_access? && (assigned_to_user? || supervises_team?) if Conversations::AssignedAccess.enabled?(account)
+    return account_user&.agent? && inbox_access? && assigned_access_reader? if Conversations::AssignedAccess.enabled?(account)
 
     inbox_access? || team_access?
+  end
+
+  def assigned_access_reader?
+    assigned_to_user? || supervises_team? || record.conversation_participants.with_read_access.exists?(user_id: user.id)
   end
 
   def supervises_team?

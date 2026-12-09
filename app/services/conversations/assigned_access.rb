@@ -17,17 +17,18 @@ class Conversations::AssignedAccess
     TeamMember.supervisor.where(user_id: user.id, team_id: account.teams.select(:id)).select(:team_id)
   end
 
-  def self.agent_tokens(conversation, include_supervisors:)
+  def self.agent_tokens(conversation, include_read_only:)
     inbox_agents = conversation.account.agents.where(id: conversation.inbox.inbox_members.select(:user_id))
     recipients = inbox_agents.where(id: conversation.assignee_id)
-    if include_supervisors && conversation.team_id.present?
-      supervisors = TeamMember.supervisor.where(team_id: conversation.team_id).select(:user_id)
-      recipients = recipients.or(inbox_agents.where(id: supervisors))
-    end
+    return recipients.pluck(:pubsub_token) unless include_read_only
+
+    participants = conversation.conversation_participants.with_read_access.select(:user_id)
+    supervisors = TeamMember.supervisor.where(team_id: conversation.team_id).select(:user_id)
+    recipients = recipients.or(inbox_agents.where(id: participants)).or(inbox_agents.where(id: supervisors))
     recipients.pluck(:pubsub_token)
   end
 
-  def self.recipient_tokens(conversation, include_supervisors: true)
-    agent_tokens(conversation, include_supervisors: include_supervisors) + conversation.account.administrators.pluck(:pubsub_token)
+  def self.recipient_tokens(conversation, include_read_only: true)
+    agent_tokens(conversation, include_read_only: include_read_only) + conversation.account.administrators.pluck(:pubsub_token)
   end
 end

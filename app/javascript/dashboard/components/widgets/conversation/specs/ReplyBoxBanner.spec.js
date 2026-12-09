@@ -19,6 +19,27 @@ vi.mock('dashboard/composables', () => ({
 describe('ReplyBoxBanner', () => {
   const currentUser = { id: 7 };
 
+  it('shows a read-only banner without a takeover action for a viewer', () => {
+    const store = createStore({
+      getters: {
+        getSelectedChat: () => ({
+          id: 1,
+          status: 'open',
+          meta: { assignee: { id: 3 } },
+        }),
+        getCurrentUser: () => currentUser,
+      },
+    });
+    const wrapper = shallowMount(ReplyBoxBanner, {
+      props: { requiresAssignment: true, canTakeOwnership: false },
+      global: { plugins: [store], mocks: { $t: key => key } },
+    });
+
+    const banner = wrapper.findComponent(Banner);
+    expect(banner.props('bannerMessage')).toBe('CONVERSATION.READ_ONLY_ACCESS');
+    expect(banner.props('hasActionButton')).toBe(false);
+  });
+
   it.each([false, true])(
     'only updates takeover after assignment succeeds (fails: %s)',
     async requestFails => {

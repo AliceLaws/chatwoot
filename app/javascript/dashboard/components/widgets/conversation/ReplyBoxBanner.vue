@@ -23,6 +23,10 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  canTakeOwnership: {
+    type: Boolean,
+    default: true,
+  },
 });
 
 const store = useStore();
@@ -93,7 +97,13 @@ const onClickBotHandoff = async () => {
 
 <template>
   <Banner
-    v-if="showSelfAssignBanner && !showBotHandoffBanner"
+    v-if="requiresAssignment && !canTakeOwnership"
+    color-scheme="secondary"
+    class="mx-2 mb-2 rounded-lg !py-2"
+    :banner-message="$t('CONVERSATION.READ_ONLY_ACCESS')"
+  />
+  <Banner
+    v-if="canTakeOwnership && showSelfAssignBanner && !showBotHandoffBanner"
     action-button-variant="ghost"
     color-scheme="secondary"
     class="mx-2 mb-2 rounded-lg !py-2"
@@ -103,7 +113,7 @@ const onClickBotHandoff = async () => {
     @primary-action="onClickSelfAssign"
   />
   <Banner
-    v-if="showBotHandoffBanner"
+    v-if="canTakeOwnership && showBotHandoffBanner"
     action-button-variant="ghost"
     color-scheme="secondary"
     class="mx-2 mb-2 rounded-lg !py-2"

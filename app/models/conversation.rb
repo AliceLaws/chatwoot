@@ -145,6 +145,7 @@ class Conversation < ApplicationRecord
   before_create :ensure_waiting_since
   after_create :mark_contact_as_lead
 
+  after_update :retain_previous_assignee_read_access, if: :saved_change_to_assignee_id?
   after_update_commit :execute_after_update_commit_callbacks
   after_create_commit :notify_conversation_creation
   after_create_commit :load_attributes_created_by_db_triggers
@@ -155,6 +156,12 @@ class Conversation < ApplicationRecord
 
   def can_reply?
     Conversations::MessageWindowService.new(self).can_reply?
+  end
+
+  def grant_participant_read_access!(user_id)
+    participant = conversation_participants.find_or_initialize_by(user_id: user_id)
+    participant.update!(read_access: true) unless participant.read_access?
+    participant
   end
 
   def language
@@ -282,6 +289,19 @@ class Conversation < ApplicationRecord
   end
 
   private
+
+  def retain_previous_assignee_read_access
+    previous_id, replacement_id = saved_change_to_assignee_id
+    return unless previous_id && Conversations::AssignedAccess.enabled?(account)
+    return unless replacement_id || transferring_to_another_team?
+    return unless inbox.inbox_members.exists?(user_id: previous_id) && account.agents.exists?(id: previous_id)
+
+    grant_participant_read_access!(previous_id)
+  end
+
+  def transferring_to_another_team?
+    saved_change_to_team_id? && team_id.present? && assignee_agent_bot_id.nil?
+  end
 
   def execute_after_update_commit_callbacks
     handle_resolved_status_change
