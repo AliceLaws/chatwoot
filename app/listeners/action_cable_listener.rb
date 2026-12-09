@@ -123,7 +123,7 @@ class ActionCableListener < BaseListener
   def conversation_mentioned(event)
     conversation, account = extract_conversation_and_account(event)
     user = event.data[:user]
-    return if Conversations::AssignedAccess.enabled?(account) && !Conversations::AssignedAccess.allowed?(conversation, user)
+    return if Conversations::AssignedAccess.enabled?(account) && !Conversations::AssignedAccess.allowed?(conversation, user, permission: :update?)
 
     broadcast(account, [user.pubsub_token], CONVERSATION_MENTIONED, conversation.push_event_data, delivery: { conversation_id: conversation.id })
   end

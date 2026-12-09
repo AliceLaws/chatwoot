@@ -3,6 +3,7 @@
 # Table name: team_members
 #
 #  id         :bigint           not null, primary key
+#  role       :integer          default("member"), not null
 #  created_at :datetime         not null
 #  updated_at :datetime         not null
 #  team_id    :bigint           not null
@@ -17,9 +18,11 @@
 class TeamMember < ApplicationRecord
   belongs_to :user
   belongs_to :team
+  enum :role, { member: 0, supervisor: 1 }, validate: true
+
   validates :user_id, uniqueness: { scope: :team_id }
 
-  after_commit :invalidate_filtered_unread_count_visibility, on: [:create, :destroy]
+  after_commit :invalidate_filtered_unread_count_visibility, if: -> { destroyed? || previously_new_record? || saved_change_to_role? }
 
   private
 

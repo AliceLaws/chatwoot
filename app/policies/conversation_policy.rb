@@ -11,12 +11,26 @@ class ConversationPolicy < ApplicationPolicy
     administrator? || agent_bot? || agent_can_view_conversation?
   end
 
+  def update?
+    return show? unless Conversations::AssignedAccess.enabled?(account) && account_user&.agent?
+
+    assigned_to_user? && inbox_access?
+  end
+
+  def take_over?
+    Conversations::AssignedAccess.enabled?(account) && account_user&.agent? && inbox_access? && supervises_team?
+  end
+
   private
 
   def agent_can_view_conversation?
-    return account_user&.agent? && assigned_to_user? && inbox_access? if Conversations::AssignedAccess.enabled?(account)
+    return account_user&.agent? && inbox_access? && (assigned_to_user? || supervises_team?) if Conversations::AssignedAccess.enabled?(account)
 
     inbox_access? || team_access?
+  end
+
+  def supervises_team?
+    record.team_id.present? && Conversations::AssignedAccess.supervised_team_ids(account, user).exists?(team_id: record.team_id)
   end
 
   def administrator?

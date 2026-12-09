@@ -21,6 +21,12 @@ requestBody:
               type: integer
             description: IDs of users to be added to the team
             example: [1]
+          supervisor_ids:
+            type: array
+            items:
+              type: integer
+            description: IDs of selected agents who supervise this team. Omission preserves existing roles.
+            example: [1]
 responses:
   '200':
     description: Success

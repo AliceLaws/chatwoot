@@ -19,6 +19,10 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  requiresAssignment: {
+    type: Boolean,
+    default: false,
+  },
 });
 
 const store = useStore();
@@ -31,9 +35,11 @@ const assignedAgent = computed(() => currentChat.value?.meta?.assignee);
 
 const showSelfAssignBanner = computed(
   () =>
-    props.message !== '' &&
-    !props.isOnPrivateNote &&
-    (!assignedAgent.value || assignedAgent.value.id !== currentUser.value?.id)
+    props.requiresAssignment ||
+    (props.message !== '' &&
+      !props.isOnPrivateNote &&
+      (!assignedAgent.value ||
+        assignedAgent.value.id !== currentUser.value?.id))
 );
 
 const showBotHandoffBanner = computed(

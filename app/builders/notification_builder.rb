@@ -46,9 +46,10 @@ class NotificationBuilder
     account_user = AccountUser.find_by(account_id: account.id, user_id: user.id)
     return false if account_user.blank?
 
-    ConversationPolicy.new(
+    policy = ConversationPolicy.new(
       { user: user, account: account, account_user: account_user },
       conversation
-    ).show?
+    )
+    Conversations::AssignedAccess.enabled?(account) ? policy.update? : policy.show?
   end
 end

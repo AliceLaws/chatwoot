@@ -9,6 +9,7 @@ class ActionCableBroadcastJob < ApplicationJob
     ASSIGNEE_CHANGED,
     CONVERSATION_STATUS_CHANGED
   ].freeze
+  ASSIGNEE_NOTIFICATION_EVENTS = [NOTIFICATION_CREATED, NOTIFICATION_UPDATED, CONVERSATION_MENTIONED].freeze
 
   def self.enqueue(members, event_name, data, delivery: {})
     widget_members = delivery[:widget_members].to_a.uniq
@@ -39,7 +40,8 @@ class ActionCableBroadcastJob < ApplicationJob
       conversation = Conversation.find_by(account_id: data[:account_id], id: assignment_scope.fetch(:conversation_id))
       return if conversation.blank?
 
-      members = (members & Conversations::AssignedAccess.recipient_tokens(conversation)) | assignment_scope.fetch(:client_tokens)
+      members &= Conversations::AssignedAccess.recipient_tokens(conversation, include_supervisors: ASSIGNEE_NOTIFICATION_EVENTS.exclude?(event_name))
+      members |= assignment_scope.fetch(:client_tokens)
     end
     return if members.blank? && widget_members.blank?
 

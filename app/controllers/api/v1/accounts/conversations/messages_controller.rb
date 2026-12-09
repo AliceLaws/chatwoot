@@ -64,7 +64,7 @@ class Api::V1::Accounts::Conversations::MessagesController < Api::V1::Accounts::
 
   def authorize_assigned_reply
     @conversation.with_lock do
-      authorize @conversation, :show?
+      authorize @conversation, :update?
       yield
     end
   end

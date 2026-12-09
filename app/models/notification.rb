@@ -135,7 +135,7 @@ class Notification < ApplicationRecord
     return true unless Conversations::AssignedAccess.enabled?(account)
     return true unless primary_actor_type == 'Conversation'
 
-    Conversations::AssignedAccess.allowed?(conversation, user)
+    Conversations::AssignedAccess.allowed?(conversation, user, permission: :update?)
   end
 
   private

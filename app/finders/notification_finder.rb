@@ -60,7 +60,9 @@ class NotificationFinder
   def accessible_conversations
     conversations = @current_account.conversations
     return conversations if account_user&.administrator?
-    return Conversations::PermissionFilterService.new(conversations, current_user, @current_account).perform if restricted_conversation_access?
+    if restricted_conversation_access?
+      return Conversations::PermissionFilterService.new(conversations, current_user, @current_account).perform_for_update
+    end
 
     conversations.where(inbox_id: current_user.inboxes.where(account_id: @current_account.id).select(:id))
                  .or(conversations.where(team_id: current_user.teams.where(account_id: @current_account.id).select(:id)))

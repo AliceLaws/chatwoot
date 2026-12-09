@@ -32,10 +32,10 @@ export class TeamsAPI extends CacheEnabledApiClient {
     });
   }
 
-  updateAgents({ teamId, agentsList }) {
-    return axios.patch(`${this.url}/${teamId}/team_members`, {
-      user_ids: agentsList,
-    });
+  updateAgents({ teamId, agentsList, supervisorIds }) {
+    const data = { user_ids: agentsList };
+    if (supervisorIds !== undefined) data.supervisor_ids = supervisorIds;
+    return axios.patch(`${this.url}/${teamId}/team_members`, data);
   }
 }
 

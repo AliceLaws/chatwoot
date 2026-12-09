@@ -1,6 +1,32 @@
 class Api::V1::Accounts::Conversations::AssignmentsController < Api::V1::Accounts::Conversations::BaseController
   # assigns agent/team to a conversation
   def create
+    if Conversations::AssignedAccess.enabled?(Current.account) && Current.account_user&.agent?
+      @conversation.with_lock do
+        authorize_assignment
+        assign
+      end
+    else
+      assign
+    end
+  end
+
+  private
+
+  def conversation_permission
+    :show?
+  end
+
+  def authorize_assignment
+    return if policy(@conversation).update?
+
+    self_assignment = params[:assignee_id].to_s == Current.user.id.to_s && !agent_bot_assignment? && !params.key?(:team_id)
+    raise Pundit::NotAuthorizedError unless self_assignment
+
+    authorize @conversation, :take_over?
+  end
+
+  def assign
     if params.key?(:assignee_id) || agent_bot_assignment?
       set_agent
     elsif params.key?(:team_id)
@@ -9,8 +35,6 @@ class Api::V1::Accounts::Conversations::AssignmentsController < Api::V1::Account
       render json: nil
     end
   end
-
-  private
 
   def set_agent
     resource = Conversations::AssignmentService.new(

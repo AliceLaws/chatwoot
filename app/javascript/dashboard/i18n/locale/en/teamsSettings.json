@@ -69,6 +69,8 @@
     "AGENTS": {
       "AGENT": "Agent",
       "EMAIL": "Email",
+      "TEAM_SUPERVISOR": "Team supervisor",
+      "SET_TEAM_SUPERVISOR": "Set {name} as a team supervisor",
       "BUTTON_TEXT": "Add agents",
       "ADD_AGENTS": "Adding Agents to your Team...",
       "SELECT": "select",

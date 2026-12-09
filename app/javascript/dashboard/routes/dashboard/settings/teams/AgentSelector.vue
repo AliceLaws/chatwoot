@@ -21,6 +21,14 @@ const props = defineProps({
     type: Function,
     default: () => {},
   },
+  selectedSupervisors: {
+    type: Array,
+    default: () => [],
+  },
+  updateSupervisor: {
+    type: Function,
+    default: null,
+  },
   isWorking: {
     type: Boolean,
     default: false,
@@ -77,6 +85,9 @@ const headers = computed(() => [
   '',
   t('TEAMS_SETTINGS.AGENTS.AGENT'),
   t('TEAMS_SETTINGS.AGENTS.EMAIL'),
+  ...(props.updateSupervisor
+    ? [t('TEAMS_SETTINGS.AGENTS.TEAM_SUPERVISOR')]
+    : []),
 ]);
 </script>
 
@@ -126,6 +137,27 @@ const headers = computed(() => [
             <span class="text-body-main text-n-slate-11 truncate block">
               {{ agent.email || '---' }}
             </span>
+          </BaseTableCell>
+
+          <BaseTableCell v-if="updateSupervisor" class="w-32">
+            <label class="inline-flex">
+              <span class="sr-only">
+                {{
+                  $t('TEAMS_SETTINGS.AGENTS.SET_TEAM_SUPERVISOR', {
+                    name: agent.name,
+                  })
+                }}
+              </span>
+              <Checkbox
+                :model-value="selectedSupervisors.includes(agent.id)"
+                :disabled="
+                  !isAgentSelected(agent.id) || agent.role === 'administrator'
+                "
+                @change="
+                  event => updateSupervisor(agent.id, event.target.checked)
+                "
+              />
+            </label>
           </BaseTableCell>
         </template>
       </BaseTableRow>

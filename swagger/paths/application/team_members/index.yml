@@ -2,7 +2,7 @@ tags:
   - Teams
 operationId: get-team-members
 summary: List Agents in Team
-description: Get Details of Agents in an Team
+description: List agents in a team. Each entry includes a team_role of member or supervisor.
 security:
   - userBearerAuth: []
   - userApiKey: []

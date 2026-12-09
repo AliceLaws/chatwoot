@@ -66,4 +66,23 @@ RSpec.describe ActionCableBroadcastJob do
     expect(ActionCable.server).to have_received(:broadcast).with(admin.pubsub_token, { event: event, data: data })
     expect(ActionCable.server).to have_received(:broadcast).with('client-token', { event: event, data: data })
   end
+
+  it 'delivers team messages to supervisors without including them in assignee notifications' do
+    team = create(:team, account: account)
+    supervisor = create(:user, account: account)
+    create(:team_member, team: team, user: supervisor, role: :supervisor)
+    create(:inbox_member, inbox: conversation.inbox, user: supervisor)
+    conversation.update!(team: team)
+    data = { id: 1, account_id: account.id }
+    scope = { conversation_id: conversation.id, client_tokens: [] }
+    recipients = [supervisor.pubsub_token]
+
+    message_event = Events::Types::MESSAGE_CREATED
+    notification_event = Events::Types::NOTIFICATION_CREATED
+    described_class.perform_now(recipients, message_event, data, assignment_scope: scope)
+    described_class.perform_now(recipients, notification_event, data, assignment_scope: scope)
+
+    expect(ActionCable.server).to have_received(:broadcast).with(supervisor.pubsub_token, { event: message_event, data: data })
+    expect(ActionCable.server).not_to have_received(:broadcast).with(supervisor.pubsub_token, { event: notification_event, data: data })
+  end
 end

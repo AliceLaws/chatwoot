@@ -32,5 +32,9 @@ class Api::V1::Accounts::Conversations::DirectUploadsController < ActiveStorage:
 
   def conversation
     @conversation ||= Current.account.conversations.find_by(display_id: params[:conversation_id])
+    return unless @conversation && Conversations::AssignedAccess.enabled?(Current.account) && current_user
+    return if Conversations::AssignedAccess.allowed?(@conversation, current_user, permission: :update?)
+
+    render_unauthorized('You are not authorized to do this action')
   end
 end

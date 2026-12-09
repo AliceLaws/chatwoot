@@ -3,22 +3,31 @@ class Conversations::AssignedAccess
     account&.feature_enabled?('assigned_conversation_access') && !ChatwootApp.enterprise?
   end
 
-  def self.allowed?(conversation, user)
+  def self.allowed?(conversation, user, permission: :show?)
     return false if conversation.blank?
 
     account = conversation.account
     account_user = account.account_users.find_by(user_id: user.id)
-    account_user.present? && ConversationPolicy.new({ user: user, account: account, account_user: account_user }, conversation).show?
+    return false if account_user.blank?
+
+    ConversationPolicy.new({ user: user, account: account, account_user: account_user }, conversation).public_send(permission)
   end
 
-  def self.agent_tokens(conversation)
-    return [] if conversation.assignee_id.blank?
-
-    assignee = conversation.inbox.inbox_members.where(user_id: conversation.assignee_id).select(:user_id)
-    conversation.account.agents.where(id: assignee).pluck(:pubsub_token)
+  def self.supervised_team_ids(account, user)
+    TeamMember.supervisor.where(user_id: user.id, team_id: account.teams.select(:id)).select(:team_id)
   end
 
-  def self.recipient_tokens(conversation)
-    agent_tokens(conversation) + conversation.account.administrators.pluck(:pubsub_token)
+  def self.agent_tokens(conversation, include_supervisors:)
+    inbox_agents = conversation.account.agents.where(id: conversation.inbox.inbox_members.select(:user_id))
+    recipients = inbox_agents.where(id: conversation.assignee_id)
+    if include_supervisors && conversation.team_id.present?
+      supervisors = TeamMember.supervisor.where(team_id: conversation.team_id).select(:user_id)
+      recipients = recipients.or(inbox_agents.where(id: supervisors))
+    end
+    recipients.pluck(:pubsub_token)
+  end
+
+  def self.recipient_tokens(conversation, include_supervisors: true)
+    agent_tokens(conversation, include_supervisors: include_supervisors) + conversation.account.administrators.pluck(:pubsub_token)
   end
 end
