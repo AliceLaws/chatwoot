@@ -368,6 +368,32 @@ zh_TW:
         recorded_at: 記錄日期
         review_notes: 審核備註
   notifications:
+    line_mini_app:
+      system_actor: 系統
+      customer: 'LINE 客戶'
+      unassigned: '尚未指派'
+      unknown_person: '無法辨識的人員'
+      unknown_target: '無法辨識掃碼對象'
+      team_code: '%{team}（團隊碼）'
+      repeat_scan: |-
+        ⚠️ 客戶重複掃碼
+        客戶：%{customer}
+        目前負責：%{current}
+        本次掃描：%{scanned}
+
+        已保留原負責人，請確認客戶是否需要協助。
+      repeat_waiting: |-
+        ⚠️ 客戶重複掃碼
+        客戶：%{customer}
+        目前負責：%{current}
+        本次掃描：%{scanned}
+
+        請確認客戶需求並安排負責人。
+      assigned_to_team: '%{customer} 透過 LINE MINI App 加入「%{team}」，由 %{adviser} 負責。'
+      assigned_from_waiting: '%{customer} 掃描了業務專屬 QR Code，已由「%{team}」的 %{adviser} 接手。'
+      assigned_without_team: '%{customer} 透過 LINE MINI App 加入，由 %{adviser} 負責。'
+      awaiting_team: '%{customer} 透過 LINE MINI App 加入「%{team}」，請主管指派負責人。'
+      awaiting_admin: '%{customer} 透過 LINE MINI App 加入，尚未歸屬團隊，請管理員指派負責人。'
     notification_title:
       conversation_creation: '一則對話 (#%{display_id}) 已在 %{inbox_name} 中建立'
       conversation_assignment: '一則對話 (#%{display_id}) 已分配給您'

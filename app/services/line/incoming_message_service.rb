@@ -17,19 +17,47 @@ class Line::IncomingMessageService
 
   def parse_events
     params[:events].each do |event|
-      next unless event_type_message?(event)
+      follow = welcome_follow?(event)
+      next unless follow || event_type_message?(event)
 
       get_line_contact_info(event)
       next if @line_contact_info['userId'].blank?
 
       set_contact
-      set_conversation
+      if follow
+        send_follow_welcome
+        next
+      end
 
+      set_conversation
       next unless message_created? event
 
       attach_files event['message']
       @message.save!
     end
+  end
+
+  def welcome_follow?(event)
+    event['type'] == 'follow' && event['mode'] == 'active' && event.dig('source', 'type') == 'user' &&
+      event.dig('source', 'userId').present? && !event.dig('follow', 'isUnblocked') &&
+      inbox.channel.line_channel_id == Line::KiaSender::CHANNEL_ID
+  end
+
+  def send_follow_welcome
+    @contact_inbox.with_lock do
+      previous = @contact_inbox.conversations.select(:id)
+      return if Message.exists?(conversation_id: previous, message_type: :template, additional_attributes: { 'kia_follow_welcome' => true })
+
+      conversation = reusable_conversation || ::Conversation.create!(conversation_params)
+      conversation.messages.create!(
+        account: inbox.account, inbox: inbox, message_type: :template, private: false,
+        additional_attributes: { 'kia_follow_welcome' => true }, content: welcome_text(conversation)
+      )
+    end
+  end
+
+  def welcome_text(conversation)
+    Line::KiaWelcome.new(conversation: conversation, customer: @line_contact_info['displayName']).content
   end
 
   def message_created?(event)
@@ -133,6 +161,9 @@ class Line::IncomingMessageService
 
     @contact_inbox = contact_inbox
     @contact = contact_inbox.contact
+    return unless inbox.channel.line_channel_id == Line::KiaSender::CHANNEL_ID
+
+    Line::ContactProfile.sync(contact_inbox, picture_url: @line_contact_info['pictureUrl'])
   end
 
   def conversation_params
@@ -145,21 +176,23 @@ class Line::IncomingMessageService
   end
 
   def set_conversation
-    # if lock to single conversation is disabled, we will create a new conversation if previous conversation is resolved
-    @conversation = if @inbox.lock_to_single_conversation
-                      @contact_inbox.conversations.last
-                    else
-                      @contact_inbox.conversations.where.not(status: :resolved).last
-                    end
-    return if @conversation
+    @contact_inbox.with_lock do
+      @conversation = reusable_conversation || ::Conversation.create!(conversation_params)
+    end
+  end
 
-    @conversation = ::Conversation.create!(conversation_params)
+  def reusable_conversation
+    conversations = @contact_inbox.conversations
+    last = conversations.last
+    return last if @inbox.lock_to_single_conversation
+
+    conversations.where.not(status: :resolved).last || (last if last&.additional_attributes&.key?(Conversation::LINE_MINI_APP_SCAN_KEY))
   end
 
   def contact_attributes
     {
       name: @line_contact_info['displayName'],
-      avatar_url: @line_contact_info['pictureUrl'],
+      avatar_url: inbox.channel.line_channel_id == Line::KiaSender::CHANNEL_ID ? nil : @line_contact_info['pictureUrl'],
       additional_attributes: additional_attributes
     }
   end

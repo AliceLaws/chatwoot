@@ -36,6 +36,10 @@ class Team < ApplicationRecord
     self.name = name.gsub(/[[:cntrl:]]/, '').strip.downcase if attribute_present?('name')
   end
 
+  def display_name
+    name.sub(/\Akia(?:lcv)?\b/i, &:upcase)
+  end
+
   # Adds multiple members to the team
   # @param user_ids [Array<Integer>] Array of user IDs to add as members
   # @return [Array<User>] Array of newly added members

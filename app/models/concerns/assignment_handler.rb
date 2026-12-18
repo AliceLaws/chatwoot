@@ -2,6 +2,8 @@ module AssignmentHandler
   extend ActiveSupport::Concern
   include Events::Types
 
+  attr_accessor :line_scan_assignment
+
   included do
     before_save :ensure_assignee_is_from_team
     after_commit :notify_assignment_change, :process_assignment_changes
@@ -22,7 +24,7 @@ module AssignmentHandler
   end
 
   def find_assignee_from_team
-    return if team&.allow_auto_assign.blank?
+    return if team&.allow_auto_assign.blank? || line_mini_app_manual_assignment?
 
     team_members_with_capacity = inbox.member_ids_with_assignment_capacity & team.members.ids
     ::AutoAssignment::AgentAssignmentService.new(conversation: self, allowed_agent_ids: team_members_with_capacity).find_assignee
@@ -44,7 +46,8 @@ module AssignmentHandler
   end
 
   def process_assignment_activities
-    user_name = Current.user.name if Current.user.present?
+    user_name = line_scan_assignment ? I18n.t('notifications.line_mini_app.system_actor') : Current.user&.name
+    self.line_scan_assignment = false
     if saved_change_to_team_id?
       create_team_change_activity(user_name)
     elsif saved_change_to_assignee_id?

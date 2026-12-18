@@ -76,7 +76,13 @@ class Api::V1::Accounts::NotificationsController < Api::V1::Accounts::BaseContro
   end
 
   def ensure_conversation_access
-    raise ActiveRecord::RecordNotFound unless primary_actor_accessible?(@notification.primary_actor_type, @notification.primary_actor_id)
+    if Conversations::AssignedAccess.enabled?(current_account)
+      return if @notification.recipient_can_receive_conversation?
+    elsif primary_actor_accessible?(@notification.primary_actor_type, @notification.primary_actor_id)
+      return
+    end
+
+    raise ActiveRecord::RecordNotFound
   end
 
   def primary_actor_accessible?(primary_actor_type, primary_actor_id)

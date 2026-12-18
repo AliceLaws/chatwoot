@@ -443,6 +443,25 @@ describe Line::IncomingMessageService do
         expect(line_channel.inbox.conversations.last.messages.first.content).to eq('Second message')
       end
 
+      it 'routes a reply to the same resolved conversation after a MINI App scan' do
+        profile = instance_double(Net::HTTPOK, body: { 'displayName' => 'LINE Test', 'userId' => 'U4af4980629' }.to_json)
+        line_bot = instance_double(Line::Bot::Client, get_profile: profile)
+        allow(Line::Bot::Client).to receive(:new).and_return(line_bot)
+
+        described_class.new(inbox: line_channel.inbox, params: params).perform
+        conversation = line_channel.inbox.conversations.sole
+        conversation.update!(status: :resolved, additional_attributes: { Conversation::LINE_MINI_APP_SCAN_KEY => SecureRandom.uuid })
+        input = params.deep_dup
+        input[:events][0][:message][:id] = '325709'
+        input[:events][0][:message][:text] = 'Follow-up after scan'
+
+        described_class.new(inbox: line_channel.inbox, params: input).perform
+
+        expect(line_channel.inbox.conversations.sole).to eq(conversation)
+        expect(conversation.reload).to be_open
+        expect(conversation.messages.incoming.last.content).to eq('Follow-up after scan')
+      end
+
       it 'uses the existing conversation when there is an unresolved conversation' do
         line_bot = double
         line_user_profile = double

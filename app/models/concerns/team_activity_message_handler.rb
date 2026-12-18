@@ -8,7 +8,7 @@ module TeamActivityMessageHandler
     return unless user_name
 
     key = generate_team_change_activity_key
-    params = { assignee_name: assignee&.name, team_name: team&.name, user_name: user_name }
+    params = { assignee_name: assignee&.name, team_name: team&.display_name, user_name: user_name }
     params[:team_name] = generate_team_name_for_activity if key == 'removed'
     content = I18n.t("conversations.activity.team.#{key}", **params)
 
@@ -24,6 +24,6 @@ module TeamActivityMessageHandler
 
   def generate_team_name_for_activity
     previous_team_id = previous_changes[:team_id][0]
-    Team.find_by(id: previous_team_id)&.name if previous_team_id.present?
+    Team.find_by(id: previous_team_id)&.display_name if previous_team_id.present?
   end
 end

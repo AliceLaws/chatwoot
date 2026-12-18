@@ -17,7 +17,7 @@ class ActionCableBroadcastJob < ApplicationJob
     return if members.blank? && widget_members.blank? && client_tokens.blank?
 
     if delivery[:conversation_id]
-      assignment_scope = { conversation_id: delivery[:conversation_id], client_tokens: client_tokens }
+      assignment_scope = conversation_delivery_scope(data, delivery[:conversation_id], client_tokens)
     else
       members += client_tokens
     end
@@ -25,6 +25,14 @@ class ActionCableBroadcastJob < ApplicationJob
     options[:assignment_scope] = assignment_scope if assignment_scope
     perform_later(members.uniq, event_name, data, **options)
   end
+
+  def self.conversation_delivery_scope(data, conversation_id, client_tokens)
+    scope = { conversation_id: conversation_id, client_tokens: client_tokens }
+    alert_meta = data.dig(:notification, :meta)
+    scope[:line_mini_app_alert_id] = data.dig(:notification, :id) if alert_meta&.fetch(Notification::LINE_MINI_APP_ALERT_KEY, false)
+    scope
+  end
+  private_class_method :conversation_delivery_scope
 
   def self.widget_options(delivery, widget_members, data)
     return {} if widget_members.blank?
@@ -40,7 +48,7 @@ class ActionCableBroadcastJob < ApplicationJob
       conversation = Conversation.find_by(account_id: data[:account_id], id: assignment_scope.fetch(:conversation_id))
       return if conversation.blank?
 
-      members &= Conversations::AssignedAccess.recipient_tokens(conversation, include_read_only: ASSIGNEE_NOTIFICATION_EVENTS.exclude?(event_name))
+      members &= scoped_tokens(conversation, event_name, assignment_scope[:line_mini_app_alert_id])
       members |= assignment_scope.fetch(:client_tokens)
     end
     return if members.blank? && widget_members.blank?
@@ -51,6 +59,15 @@ class ActionCableBroadcastJob < ApplicationJob
   end
 
   private
+
+  def scoped_tokens(conversation, event_name, alert_id)
+    if alert_id
+      alert = conversation.account.notifications.line_mini_app_alerts.find_by(id: alert_id, primary_actor: conversation)
+      return alert&.recipient_can_receive_conversation? ? [alert.user.pubsub_token] : []
+    end
+
+    Conversations::AssignedAccess.recipient_tokens(conversation, include_read_only: ASSIGNEE_NOTIFICATION_EVENTS.exclude?(event_name))
+  end
 
   # Ensures that only the latest available data is sent to prevent UI issues
   # caused by out-of-order events during high-traffic periods. This prevents

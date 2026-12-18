@@ -31,7 +31,10 @@ class NotificationFinder
   def accessible_conversation_ids(conversation_ids)
     return conversation_ids if conversation_ids.blank? || all_conversations_accessible?
 
-    accessible_conversations.where(id: conversation_ids).pluck(:id)
+    visible = accessible_conversations.where(id: conversation_ids).pluck(:id)
+    return visible unless restricted_conversation_access?
+
+    visible | supervised_conversations.where(id: conversation_ids).pluck(:id)
   end
 
   def conversation_accessible?(conversation_id)
@@ -50,7 +53,10 @@ class NotificationFinder
     @notifications = current_user.notifications.where(account_id: @current_account.id)
     return unless restricted_conversation_access?
 
-    @notifications = @notifications.where(primary_actor_type: 'Conversation', primary_actor_id: accessible_conversations.select(:id))
+    scoped = @notifications.where(primary_actor_type: 'Conversation')
+    assigned = scoped.where(primary_actor_id: accessible_conversations.select(:id))
+    alerts = scoped.line_mini_app_alerts.where(primary_actor_id: supervised_conversations.select(:id))
+    @notifications = assigned.or(alerts)
   end
 
   def all_conversations_accessible?
@@ -66,6 +72,12 @@ class NotificationFinder
 
     conversations.where(inbox_id: current_user.inboxes.where(account_id: @current_account.id).select(:id))
                  .or(conversations.where(team_id: current_user.teams.where(account_id: @current_account.id).select(:id)))
+  end
+
+  def supervised_conversations
+    return @current_account.conversations.none unless current_user.confirmed?
+
+    Conversations::PermissionFilterService.new(@current_account.conversations, current_user, @current_account).perform_for_supervision
   end
 
   def restricted_conversation_access?

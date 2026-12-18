@@ -85,4 +85,27 @@ RSpec.describe ActionCableBroadcastJob do
     expect(ActionCable.server).to have_received(:broadcast).with(supervisor.pubsub_token, { event: message_event, data: data })
     expect(ActionCable.server).not_to have_received(:broadcast).with(supervisor.pubsub_token, { event: notification_event, data: data })
   end
+
+  it 'checks the supervisor still has access before delivering a queued LINE MINI App alert' do
+    skip 'LINE MINI App alerts depend on CE assigned conversation access' if ChatwootApp.enterprise?
+
+    account.enable_features!('assigned_conversation_access')
+    team = create(:team, account: account)
+    supervisor = create(:user, account: account)
+    membership = create(:team_member, team: team, user: supervisor, role: :supervisor)
+    create(:inbox_member, inbox: conversation.inbox, user: supervisor)
+    conversation.update!(team: team)
+    alert = create(:notification, account: account, primary_actor: conversation, user: supervisor, notification_type: :conversation_mention,
+                                  meta: { Notification::LINE_MINI_APP_ALERT_KEY => true })
+    data = { account_id: account.id, notification: alert.push_event_data }
+    scope = { conversation_id: conversation.id, client_tokens: [], line_mini_app_alert_id: alert.id }
+    event = Events::Types::NOTIFICATION_CREATED
+    recipients = [supervisor.pubsub_token]
+
+    described_class.perform_now(recipients, event, data, assignment_scope: scope)
+    membership.member!
+    described_class.perform_now(recipients, event, data, assignment_scope: scope)
+
+    expect(ActionCable.server).to have_received(:broadcast).with(supervisor.pubsub_token, { event: event, data: data }).once
+  end
 end

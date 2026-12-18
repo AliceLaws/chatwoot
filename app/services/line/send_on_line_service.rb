@@ -22,6 +22,15 @@ class Line::SendOnLineService < Base::SendOnChannelService
   end
 
   def build_payload
+    payload = message_payload
+    return payload unless channel.line_channel_id == Line::KiaSender::CHANNEL_ID
+
+    sender = Line::KiaSender.new(message: message).perform
+    Array.wrap(payload).compact.each { |part| part[:sender] = sender } if sender
+    payload
+  end
+
+  def message_payload
     if message.content_type == 'input_select' && message.content_attributes['items'].any?
       build_input_select_payload
     else
@@ -61,7 +70,7 @@ class Line::SendOnLineService < Base::SendOnChannelService
   def text_message
     {
       type: 'text',
-      text: message.outgoing_content
+      text: message.template? && message.additional_attributes['kia_follow_welcome'] ? message.content : message.outgoing_content
     }
   end
 

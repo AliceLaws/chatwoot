@@ -92,6 +92,12 @@ class Conversation < ApplicationRecord
   enum :status, { open: 0, resolved: 1, pending: 2, snoozed: 3 }
   enum :priority, { low: 0, medium: 1, high: 2, urgent: 3 }
 
+  LINE_MINI_APP_SCAN_KEY = 'line_mini_app_initial_scan_id'.freeze
+  LINE_MINI_APP_MANUAL_ASSIGNMENT_KEY = 'line_mini_app_manual_assignment'.freeze
+
+  scope :automatically_assignable, lambda {
+    where.not(arel_table[:additional_attributes].contains(LINE_MINI_APP_MANUAL_ASSIGNMENT_KEY => true))
+  }
   scope :unassigned, -> { where(assignee_id: nil, assignee_agent_bot_id: nil) }
   scope :assigned, -> { where.not(assignee_id: nil).or(where.not(assignee_agent_bot_id: nil)) }
   scope :assigned_to, ->(agent) { where(assignee_id: agent.id) }
@@ -156,6 +162,10 @@ class Conversation < ApplicationRecord
 
   def can_reply?
     Conversations::MessageWindowService.new(self).can_reply?
+  end
+
+  def line_mini_app_manual_assignment?
+    additional_attributes[LINE_MINI_APP_MANUAL_ASSIGNMENT_KEY] == true
   end
 
   def grant_participant_read_access!(user_id)

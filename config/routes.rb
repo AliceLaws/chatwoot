@@ -200,6 +200,7 @@ Rails.application.routes.draw do
           namespace :channels do
             resource :twilio_channel, only: [:create]
           end
+          resources :line_mini_app_scans, only: [:create]
           resources :conversations, only: [:index, :create, :show, :update, :destroy] do
             collection do
               get :meta

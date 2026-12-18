@@ -399,6 +399,32 @@ en:
         recorded_at: Recorded date
         review_notes: Review Notes
   notifications:
+    line_mini_app:
+      system_actor: System
+      customer: 'A LINE customer'
+      unassigned: 'Unassigned'
+      unknown_person: 'Unknown adviser'
+      unknown_target: 'Unknown QR code'
+      team_code: '%{team} (team QR code)'
+      repeat_scan: |-
+        ⚠️ Repeat QR scan
+        Customer: %{customer}
+        Current adviser: %{current}
+        Scanned: %{scanned}
+
+        The original adviser was retained. Please check whether the customer needs assistance.
+      repeat_waiting: |-
+        ⚠️ Repeat QR scan
+        Customer: %{customer}
+        Current adviser: %{current}
+        Scanned: %{scanned}
+
+        Please check the customer’s needs and assign an adviser.
+      assigned_to_team: '%{customer} joined via the LINE MINI App and was assigned to %{adviser} in %{team}.'
+      assigned_from_waiting: '%{customer} scanned an adviser QR code and was assigned to %{adviser} in %{team}.'
+      assigned_without_team: '%{customer} joined via the LINE MINI App and was assigned to %{adviser}.'
+      awaiting_team: '%{customer} joined via the LINE MINI App and is awaiting assignment in %{team}.'
+      awaiting_admin: '%{customer} joined via the LINE MINI App and is awaiting assignment by an administrator.'
     notification_title:
       conversation_creation: 'A conversation (#%{display_id}) has been created in %{inbox_name}'
       conversation_assignment: 'A conversation (#%{display_id}) has been assigned to you'

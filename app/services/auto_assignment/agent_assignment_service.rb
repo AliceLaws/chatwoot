@@ -53,6 +53,7 @@ class AutoAssignment::AgentAssignmentService
   def reassignment_still_needed?(locked_conversation)
     bot_source = conversation.will_save_change_to_assignee_agent_bot_id? ? conversation : locked_conversation
     return false if bot_source.assignee_agent_bot_id.present?
+    return false if locked_conversation.line_mini_app_manual_assignment?
 
     assignee = conversation.will_save_change_to_assignee_id? ? conversation.assignee : locked_conversation.assignee
     assignee.blank? || locked_conversation.inbox.members.exclude?(assignee)

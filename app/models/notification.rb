@@ -35,6 +35,10 @@ class Notification < ApplicationRecord
   belongs_to :primary_actor, polymorphic: true
   belongs_to :secondary_actor, polymorphic: true, optional: true
 
+  LINE_MINI_APP_ALERT_KEY = 'line_mini_app_scan'.freeze
+
+  scope :line_mini_app_alerts, -> { where(arel_table[:meta].contains(LINE_MINI_APP_ALERT_KEY => true)) }
+
   NOTIFICATION_TYPES = {
     conversation_creation: 1,
     conversation_assignment: 2,
@@ -115,6 +119,8 @@ class Notification < ApplicationRecord
   # rubocop:enable Metrics/MethodLength
 
   def push_message_body
+    return secondary_actor&.content.to_s if line_mini_app_alert?
+
     case notification_type
     when 'conversation_creation', 'sla_missed_first_response'
       message_body(conversation.messages.first)
@@ -135,7 +141,18 @@ class Notification < ApplicationRecord
     return true unless Conversations::AssignedAccess.enabled?(account)
     return true unless primary_actor_type == 'Conversation'
 
+    if line_mini_app_alert?
+      return false unless user.confirmed?
+      return true if account.administrators.exists?(id: user_id)
+
+      return Conversations::AssignedAccess.allowed?(conversation, user, permission: :manage_assignment?)
+    end
+
     Conversations::AssignedAccess.allowed?(conversation, user, permission: :update?)
+  end
+
+  def line_mini_app_alert?
+    meta&.fetch(LINE_MINI_APP_ALERT_KEY, false) == true
   end
 
   private
